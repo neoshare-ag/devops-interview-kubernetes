@@ -1,0 +1,6 @@
+.DS_Store
+# Vendored Bitnami subcharts ARE committed, so a clone is self-contained:
+# without chart/charts/ a plain `helm upgrade ./chart` fails with
+# "found in Chart.yaml, but missing in charts/ directory".
+!chart/charts/*.tgz
+INTERVIEWER.md

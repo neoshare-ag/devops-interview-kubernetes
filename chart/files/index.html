@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>adaptive-demo &mdash; live traffic</title>
+<style>
+  :root {
+    --bg: #0f1115; --panel: #171a21; --line: #272b35;
+    --fg: #e6e8ec; --muted: #8b919e;
+    --accent: #5b9dd9; --bad: #e5534b; --good: #57a773;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 24px; background: var(--bg); color: var(--fg);
+    font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  }
+  h1 { font-size: 17px; font-weight: 600; margin: 0; letter-spacing: .01em; }
+  .sub { color: var(--muted); font-size: 13px; margin-top: 2px; }
+  header { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 20px; }
+  button {
+    background: var(--panel); color: var(--fg); border: 1px solid var(--line);
+    border-radius: 6px; padding: 8px 14px; font-size: 13px; cursor: pointer;
+  }
+  button:hover { border-color: var(--accent); }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; }
+  .hero { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 36px; }
+  .hero .n { font-size: 68px; font-weight: 650; line-height: 1; font-variant-numeric: tabular-nums; }
+  .hero .n.bad { color: var(--bad); }
+  .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; }
+  .tiles { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(5, 1fr); gap: 16px; }
+  .tile .v { font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 4px; }
+  .spark { grid-column: 1 / -1; }
+  .bars { display: flex; align-items: flex-end; gap: 2px; height: 90px; margin-top: 12px; }
+  .bars div { flex: 1; background: var(--line); min-height: 2px; border-radius: 1px; }
+  .bars div.hit { background: var(--bad); }
+  table { width: 100%; border-collapse: collapse; margin-top: 10px; font-variant-numeric: tabular-nums; }
+  td { padding: 5px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+  td:last-child { text-align: right; font-weight: 600; }
+  tr:last-child td { border-bottom: none; }
+  .empty { color: var(--muted); font-size: 13px; margin-top: 10px; }
+  code { background: #0b0d11; padding: 1px 5px; border-radius: 4px; font-size: 12.5px; color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>adaptive-demo &mdash; live traffic</h1>
+    <div class="sub">
+      Continuous load against <code>api</code>. A call is <strong>lost</strong> when the client
+      got no successful response. Window: <span id="uptime">&mdash;</span>
+    </div>
+  </div>
+  <button id="reset">Reset counters</button>
+</header>
+
+<div class="grid">
+  <div class="panel hero">
+    <div>
+      <div class="label">Lost calls</div>
+      <div class="n bad" id="lost">0</div>
+    </div>
+    <div>
+      <div class="label">Loss rate</div>
+      <div class="n" id="lossPct">0.00%</div>
+    </div>
+  </div>
+
+  <div class="tiles">
+    <div class="panel tile"><div class="label">Sent</div><div class="v" id="total">0</div></div>
+    <div class="panel tile"><div class="label">Succeeded</div><div class="v" id="ok">0</div></div>
+    <div class="panel tile"><div class="label">p50</div><div class="v" id="p50">0 ms</div></div>
+    <div class="panel tile"><div class="label">p99</div><div class="v" id="p99">0 ms</div></div>
+    <div class="panel tile"><div class="label">Target rate</div><div class="v" id="rps">0/s</div></div>
+  </div>
+
+  <div class="panel spark">
+    <div class="label">Lost calls per second &mdash; last 60 seconds</div>
+    <div class="bars" id="bars"></div>
+  </div>
+
+  <div class="panel">
+    <div class="label">Failure type</div>
+    <table id="errs"></table>
+    <div class="empty" id="errsEmpty">No failures in this window.</div>
+  </div>
+
+  <div class="panel">
+    <div class="label">Failing dependency</div>
+    <table id="deps"></table>
+    <div class="empty" id="depsEmpty">No dependency failures in this window.</div>
+  </div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+
+function fmtDuration(s) {
+  if (s < 60) return s + "s";
+  const m = Math.floor(s / 60), r = s % 60;
+  if (m < 60) return m + "m " + r + "s";
+  return Math.floor(m / 60) + "h " + (m % 60) + "m";
+}
+
+function fillTable(el, emptyEl, obj) {
+  const keys = Object.keys(obj || {}).sort((a, b) => obj[b] - obj[a]);
+  el.innerHTML = keys.map((k) =>
+    "<tr><td>" + k.replace(/_/g, " ") + "</td><td>" + obj[k].toLocaleString() + "</td></tr>"
+  ).join("");
+  emptyEl.style.display = keys.length ? "none" : "block";
+}
+
+function renderBars(series) {
+  const max = Math.max(1, ...series);
+  $("bars").innerHTML = series.map((v) => {
+    const h = Math.max(2, Math.round((v / max) * 88));
+    return '<div class="' + (v > 0 ? "hit" : "") + '" style="height:' + h + 'px" title="' + v + ' lost"></div>';
+  }).join("");
+}
+
+async function tick() {
+  try {
+    const r = await fetch("/stats", { cache: "no-store" });
+    const d = await r.json();
+    $("lost").textContent = d.lost.toLocaleString();
+    $("lossPct").textContent = d.loss_percent.toFixed(2) + "%";
+    $("total").textContent = d.total.toLocaleString();
+    $("ok").textContent = d.ok.toLocaleString();
+    $("p50").textContent = Math.round(d.p50_ms) + " ms";
+    $("p99").textContent = Math.round(d.p99_ms) + " ms";
+    $("rps").textContent = d.rps + "/s";
+    $("uptime").textContent = fmtDuration(d.uptime_seconds);
+    fillTable($("errs"), $("errsEmpty"), d.errors);
+    fillTable($("deps"), $("depsEmpty"), d.by_dependency);
+    renderBars(d.lost_per_second || []);
+  } catch (e) {
+    $("uptime").textContent = "scoreboard unreachable";
+  }
+}
+
+$("reset").addEventListener("click", async () => {
+  await fetch("/reset", { method: "POST" });
+  tick();
+});
+
+renderBars(new Array(60).fill(0));
+tick();
+setInterval(tick, 1000);
+</script>
+</body>
+</html>

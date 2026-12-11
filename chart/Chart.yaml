@@ -1,0 +1,28 @@
+apiVersion: v2
+name: adaptive-demo
+description: Interview exercise - a small microservice stack that loses calls when pods restart
+type: application
+version: 2.0.0
+appVersion: "1.0.0"
+
+# Datastores follow the adaptive-platform pattern: Bitnami charts pinned as
+# subchart dependencies and gated by a condition, rather than an operator.
+# Versions match what the platform runs in production.
+#
+# The charts are vendored into charts/ and the images point at the public
+# bitnamilegacy repositories, so this works without any credentials. Bitnami
+# removed its pinned tags from docker.io/bitnami in 2025; bitnamilegacy still
+# carries them.
+dependencies:
+  - name: postgresql-ha
+    version: 16.3.1
+    repository: "oci://registry-1.docker.io/bitnamicharts"
+    condition: postgresql-ha.enabled
+  - name: redis
+    version: 21.1.11
+    repository: "oci://registry-1.docker.io/bitnamicharts"
+    condition: redis.enabled
+  - name: neo4j
+    version: 0.4.14
+    repository: "oci://registry-1.docker.io/bitnamicharts"
+    condition: neo4j.enabled

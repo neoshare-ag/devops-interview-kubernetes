@@ -1,0 +1,184 @@
+# Deployment values for the adaptive-demo stack.
+#
+# This is the configuration as it was handed over. It deploys and it serves
+# traffic, but the stack is not resilient. Everything you need to change to fix
+# that is in this file or in chart/templates - you should not need to rebuild
+# any container image.
+
+# Registry this environment was provisioned with. The setup pushes the initial
+# application image here before installing the release, so the pods can start,
+# and it is also where you push a rebuilt image.
+#
+# There is no default on purpose: there is no registry that would be correct
+# everywhere, and a wrong one fails later as an ImagePullBackOff with nothing
+# explaining it.
+registry: ""
+
+image:
+  name: devops-interview-kubernetes-app
+  tag: "1.0.0"
+  pullPolicy: Always
+
+# Set when pulling from the in-cluster registry you can push to. The interview
+# environment sets this for you; see README.md "Rebuilding the application".
+imagePullSecrets: []
+
+api:
+  replicaCount: 1
+
+  strategy:
+    type: Recreate
+    maxUnavailable: 1
+    maxSurge: 1
+
+  terminationGracePeriodSeconds: 1
+
+  preStop:
+    enabled: false
+    sleepSeconds: 5
+
+  probes:
+    livenessPath: /healthz
+    readinessPath: /healthz
+
+  podDisruptionBudget:
+    enabled: false
+    minAvailable: 1
+
+  # Application behaviour. See README.md for what each of these does.
+  env:
+    GRACEFUL_SHUTDOWN: "false"
+    SHUTDOWN_DRAIN_SECONDS: "0"
+    DB_QUERY_TIMEOUT_MS: "0"
+    DB_MAX_RETRIES: "0"
+    DB_MAX_OPEN_CONNS: "0"
+    DB_CONN_MAX_LIFETIME_SECONDS: "0"
+    REDIS_REQUIRED: "true"
+    NEO4J_REQUIRED: "true"
+    REDIS_TIMEOUT_MS: "2000"
+    NEO4J_TIMEOUT_MS: "5000"
+    WORK_SLEEP_MS: "60"
+
+  resources:
+    requests:
+      cpu: 100m
+      memory: 64Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+
+loadgen:
+  rps: 50
+  timeoutMs: 2000
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+
+frontend:
+  replicaCount: 1
+  image: nginx:1.27-alpine
+
+# Bitnami's chart refuses image overrides unless this is set, and the exercise
+# has to use bitnamilegacy because Bitnami removed the pinned tags from
+# docker.io/bitnami in 2025.
+global:
+  security:
+    allowInsecureImages: true
+
+# PostgreSQL. The platform runs postgresql-ha with postgresql.replicaCount: 3
+# and pgpool.replicaCount: 3. This starts as a single instance.
+postgresql-ha:
+  enabled: true
+  fullnameOverride: postgres
+  postgresql:
+    image:
+      registry: docker.io
+      repository: bitnamilegacy/postgresql-repmgr
+    replicaCount: 1
+    username: app
+    password: app
+    database: app
+    repmgrPassword: repmgrpass
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+  pgpool:
+    image:
+      registry: docker.io
+      repository: bitnamilegacy/pgpool
+    replicaCount: 1
+    adminPassword: adminpass
+    resources:
+      requests:
+        cpu: 50m
+        memory: 128Mi
+  witness:
+    create: false
+  metrics:
+    enabled: false
+  volumePermissions:
+    image:
+      registry: docker.io
+      repository: bitnamilegacy/os-shell
+  persistence:
+    enabled: false
+
+# Redis. The platform runs architecture: replication with replica.replicaCount: 3
+# and sentinel. This starts standalone.
+redis:
+  enabled: true
+  fullnameOverride: redis
+  architecture: standalone
+  image:
+    registry: docker.io
+    repository: bitnamilegacy/redis
+  auth:
+    enabled: false
+  master:
+    persistence:
+      enabled: false
+    resources:
+      requests:
+        cpu: 50m
+        memory: 64Mi
+  replica:
+    persistence:
+      enabled: false
+  sentinel:
+    image:
+      registry: docker.io
+      repository: bitnamilegacy/redis-sentinel
+  metrics:
+    enabled: false
+  volumePermissions:
+    image:
+      registry: docker.io
+      repository: bitnamilegacy/os-shell
+  sysctl:
+    image:
+      registry: docker.io
+      repository: bitnamilegacy/os-shell
+
+# Neo4j Community. Note the chart has no replicas value at all.
+neo4j:
+  enabled: true
+  fullnameOverride: neo4j
+  image:
+    registry: docker.io
+    repository: bitnamilegacy/neo4j
+  auth:
+    password: interviewpass
+  service:
+    type: ClusterIP
+  persistence:
+    enabled: false
+  resources:
+    requests:
+      cpu: 100m
+      memory: 512Mi
+  volumePermissions:
+    image:
+      registry: docker.io
+      repository: bitnamilegacy/os-shell

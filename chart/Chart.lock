@@ -1,0 +1,12 @@
+dependencies:
+- name: postgresql-ha
+  repository: oci://registry-1.docker.io/bitnamicharts
+  version: 16.3.1
+- name: redis
+  repository: oci://registry-1.docker.io/bitnamicharts
+  version: 21.1.11
+- name: neo4j
+  repository: oci://registry-1.docker.io/bitnamicharts
+  version: 0.4.14
+digest: sha256:d6b854009c872975fad5a3825a4c0d459657fa33c1a72bbb16fdbcfae7747d92
+generated: "2026-12-10T15:56:02.425368+01:00"
