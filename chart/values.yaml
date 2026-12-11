@@ -150,6 +150,12 @@ redis:
     image:
       registry: docker.io
       repository: bitnamilegacy/redis-sentinel
+  # Same bitnamilegacy reason as above. The subchart defaults this one
+  # separately from redis.image, so it is easy to miss.
+  kubectl:
+    image:
+      registry: docker.io
+      repository: bitnamilegacy/kubectl
   metrics:
     enabled: false
   volumePermissions:
